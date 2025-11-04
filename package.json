@@ -1,13 +1,47 @@
 {
   "name": "lilacode",
   "displayName": "LilaCode",
-  "description": "Client for Lila REPL server",
+  "description": "Live C++ REPL for VS Code - Execute any C++ code with sub-ms latency powered by LLVM/Clang JIT",
   "version": "0.1.0",
+  "publisher": "MayaFlux",
+  "license": "MIT",
+  "author": {
+    "name": "MayaFlux Contributors"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MayaFlux/lilacode"
+  },
+  "bugs": {
+    "url": "https://github.com/MayaFlux/lilacode/issues"
+  },
+  "homepage": "https://github.com/MayaFlux/lilacode",
+  "icon": "resources/icon.png",
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
+  },
+  "keywords": [
+    "live-coding",
+    "c++",
+    "jit",
+    "repl",
+    "llvm",
+    "clang",
+    "dsp",
+    "audio",
+    "multimedia",
+    "mayaflux",
+    "lila",
+    "real-time"
+  ],
   "engines": {
     "vscode": "^1.105.0"
   },
   "categories": [
-    "Other"
+    "Programming Languages",
+    "Debuggers",
+    "Education"
   ],
   "activationEvents": [
     "onCommand:lila.startServer",
@@ -88,22 +122,22 @@
       {
         "command": "lila.evalLine",
         "key": "ctrl+alt+e",
-        "when": "editorTextFocus"
+        "when": "editorTextFocus && editorLangId == cpp"
       },
       {
         "command": "lila.evalSelection",
         "key": "ctrl+alt+s",
-        "when": "editorTextFocus"
+        "when": "editorTextFocus && editorLangId == cpp"
       },
       {
         "command": "lila.evalBuffer",
         "key": "ctrl+alt+b",
-        "when": "editorTextFocus"
+        "when": "editorTextFocus && editorLangId == cpp"
       },
       {
         "command": "lila.evalNode",
         "key": "ctrl+alt+n",
-        "when": "editorTextFocus"
+        "when": "editorTextFocus && editorLangId == cpp"
       }
     ],
     "configuration": {
@@ -112,27 +146,27 @@
         "lila.host": {
           "type": "string",
           "default": "127.0.0.1",
-          "description": "Lila server host"
+          "description": "Lila server host address"
         },
         "lila.port": {
           "type": "number",
           "default": 9090,
-          "description": "Lila server port"
+          "description": "Lila server port number"
         },
         "lila.autoStartServer": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically start server when needed"
+          "description": "Automatically start the Lila server when the extension loads"
         },
         "lila.autoConnect": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically connect to server"
+          "description": "Automatically connect to the server after it starts"
         },
         "lila.serverPath": {
           "type": "string",
           "default": "lila_server",
-          "description": "Path to Lila server executable"
+          "description": "Path to the Lila server executable (use full path if not in PATH)"
         }
       }
     }
@@ -141,16 +175,13 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p .",
     "watch": "tsc -watch -p .",
-    "package": "vsce package"
+    "package": "vsce package",
+    "publish": "vsce publish"
   },
   "devDependencies": {
     "@types/node": "^18.19.130",
     "@types/vscode": "^1.105.0",
     "typescript": "^5.0.0",
     "vsce": "^2.15.0"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/MayaFlux/lilacode"
   }
 }
