@@ -1,5 +1,7 @@
 # LilaCode
 
+> **Also available for Neovim:** [lila.nvim](https://github.com/MayaFlux/lila.nvim) - Live C++ coding with the same capabilities in Neovim.
+
 **Live C++ Coding in VS Code**
 
 LilaCode is a VS Code extension that enables real-time, interactive live coding of **any C++ code** directly within your editor. It connects to the Lila REPL server—a high-performance incremental Clang/LLVM JIT compiler—allowing you to evaluate code with near-zero latency (~1ms, designed for 1 buffer/frame cycle) and see results instantly.
@@ -23,7 +25,7 @@ Live coding isn't just faster iteration. It's a **fundamentally different way to
 - **Evaluate Line**: Execute a single line of code (`Ctrl+Alt+E`)
 - **Evaluate Selection**: Run highlighted code blocks (`Ctrl+Alt+S`)
 - **Evaluate Buffer**: Execute your entire file (`Ctrl+Alt+B`)
-- **Evaluate Node**: Run semantic code blocks intelligently (Experimental, mimicing treesitter from nvim) (`Ctrl+Alt+N`)
+- **Evaluate Node**: Run semantic code blocks intelligently (experimental, `Ctrl+Alt+N`)
 - **Auto-Connect**: Automatically start and connect to the Lila server on extension load
 - **Live Output**: See compilation results, errors, and output in the integrated console
 - **Real-Time Status**: Monitor connection state at a glance
@@ -37,7 +39,7 @@ Search for **"LilaCode"** in the VS Code Extensions marketplace and install.
 
 ### From VSIX File
 
-1. Download the `.vsix` file
+1. Download the `.vsix` file from [Releases](https://github.com/MayaFlux/LilaCode/releases)
 2. Open VS Code
 3. `Ctrl+Shift+P` → "Extensions: Install from VSIX..."
 4. Select the downloaded file
@@ -50,24 +52,63 @@ npm run compile
 npm run package  # Generates lilacode-*.vsix
 ```
 
+## Lila Server Setup
+
+The Lila JIT compiler must be available on your system. Use **Weave** for easiest setup:
+
+### Option 1: Use Weave (Recommended)
+
+Download and run [Weave](https://github.com/MayaFlux/Weave) for your platform:
+
+- **macOS**: `Weave-X.X.X.pkg`
+- **Windows**: `Weave-X.X.X.exe`
+- **Linux**: `Weave-X.X.X` (GUI) or use CLI tools
+
+Weave handles:
+
+- Downloading MayaFlux and Lila
+- Installing all dependencies
+- Configuring environment variables
+- Creating new projects
+
+### Option 2: Manual Installation from Release Artifacts
+
+1. Download the latest MayaFlux release from [GitHub Releases](https://github.com/MayaFlux/MayaFlux/releases)
+2. Extract the tarball:
+   ```bash
+   tar -xzf mayaflux-X.X.X-linux-x86_64.tar.gz
+   ```
+3. Organize files into installation directory:
+   ```bash
+   mkdir -p ~/.local/mayaflux
+   mv extracted/bin ~/.local/mayaflux/
+   mv extracted/lib ~/.local/mayaflux/
+   mv extracted/share ~/.local/mayaflux/
+   ```
+4. Add to `PATH`:
+   ```bash
+   export PATH="$HOME/.local/mayaflux/bin:$PATH"
+   ```
+
+### Option 3: Build from Source
+
+For development or if you need to customize the build:
+
+```bash
+git clone https://github.com/MayaFlux/MayaFlux.git
+cd MayaFlux
+./scripts/setup_*.sh  # Platform-specific setup
+mkdir build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release
+cmake --build . --parallel
+sudo cmake --install build
+```
+
 ## Quick Start
 
 ### Prerequisites
 
-1. **Install Lila Server**
-
-   The `lila_server` binary must be available on your system. Build it from [MayaFlux](https://github.com/MayaFlux/MayaFlux):
-
-   ```bash
-   git clone https://github.com/MayaFlux/MayaFlux.git
-   cd MayaFlux
-   ./scripts/setup_*.sh  # Platform-specific setup
-   mkdir build && cd build
-   cmake .. -DCMAKE_BUILD_TYPE=Release
-   cmake --build . --parallel
-   sudo cmake --install build
-   # lila_server will be in build/bin/
-   ```
+1. **Install Lila Server** using Weave or from release artifacts (see setup above)
 
 2. **Verify Installation**
    ```bash
@@ -90,6 +131,7 @@ int main() {
 **2. Send code to Lila**
 
 Evaluate line by line:
+
 ```cpp
 int x = 10;  // Ctrl+Alt+E
 int y = 20;  // Ctrl+Alt+E
@@ -97,16 +139,19 @@ int sum = x + y;  // Ctrl+Alt+E
 ```
 
 Or select multiple lines:
+
 ```cpp
 int x = 10;
 int y = 20;
 int sum = x + y;
 ```
+
 Press `Ctrl+Alt+S` to evaluate the selection.
 
 **3. See results in the output console**
 
 The "Lila" output panel shows:
+
 - ✓ Successful evaluations
 - ✗ Compilation errors with diagnostics
 - Printed output (via `std::cout`, etc.)
@@ -120,6 +165,7 @@ int counter = 0;  // Evaluate this
 ```
 
 Later, in a separate evaluation:
+
 ```cpp
 counter++;  // counter still exists, now equals 1
 std::cout << counter << std::endl;  // Prints: 1
@@ -129,20 +175,20 @@ This allows you to **build up complex systems incrementally**.
 
 ## Commands
 
-| Command | Shortcut | Description |
-|---------|----------|-------------|
-| `lila.startServer` | — | Start the Lila REPL server |
-| `lila.stopServer` | — | Stop the server and disconnect |
-| `lila.restartServer` | — | Restart the server |
-| `lila.connect` | — | Manually connect to a running server |
-| `lila.disconnect` | — | Disconnect from the server |
-| `lila.evalLine` | `Ctrl+Alt+E` | Evaluate the current line |
-| `lila.evalSelection` | `Ctrl+Alt+S` | Evaluate selected code |
-| `lila.evalBuffer` | `Ctrl+Alt+B` | Evaluate the entire file |
-| `lila.evalNode` | `Ctrl+Alt+N` | Evaluate a semantic code block : Experimental|
-| `lila.showOutput` | — | Show the Lila output panel |
-| `lila.clearOutput` | — | Clear the output console |
-| `lila.showStatus` | — | Display connection and server status |
+| Command              | Shortcut     | Description                                   |
+| -------------------- | ------------ | --------------------------------------------- |
+| `lila.startServer`   | –            | Start the Lila REPL server                    |
+| `lila.stopServer`    | –            | Stop the server and disconnect                |
+| `lila.restartServer` | –            | Restart the server                            |
+| `lila.connect`       | –            | Manually connect to a running server          |
+| `lila.disconnect`    | –            | Disconnect from the server                    |
+| `lila.evalLine`      | `Ctrl+Alt+E` | Evaluate the current line                     |
+| `lila.evalSelection` | `Ctrl+Alt+S` | Evaluate selected code                        |
+| `lila.evalBuffer`    | `Ctrl+Alt+B` | Evaluate the entire file                      |
+| `lila.evalNode`      | `Ctrl+Alt+N` | Evaluate a semantic code block (experimental) |
+| `lila.showOutput`    | –            | Show the Lila output panel                    |
+| `lila.clearOutput`   | –            | Clear the output console                      |
+| `lila.showStatus`    | –            | Display connection and server status          |
 
 Access commands via `Ctrl+Shift+P` and type "Lila".
 
@@ -152,11 +198,11 @@ Add these settings to your VS Code `settings.json` (or configure via the Setting
 
 ```json
 {
-  "lila.host": "127.0.0.1",          // Server hostname (local by default)
-  "lila.port": 9090,                  // Server port
-  "lila.serverPath": "lila_server",   // Path to server binary
-  "lila.autoStartServer": true,       // Auto-start server on extension load
-  "lila.autoConnect": true            // Auto-connect after server starts
+  "lila.host": "127.0.0.1",
+  "lila.port": 9090,
+  "lila.serverPath": "lila_server",
+  "lila.autoStartServer": true,
+  "lila.autoConnect": true
 }
 ```
 
@@ -171,9 +217,10 @@ If `lila_server` is not in PATH, specify the full path:
 ```
 
 On Windows:
+
 ```json
 {
-  "lila.serverPath": "C:\\Program Files\\MayaFlux\\lila_server.exe"
+  "lila.serverPath": "C:\\Program Files\\MayaFlux\\bin\\lila_server.exe"
 }
 ```
 
@@ -186,6 +233,7 @@ lila_server -p 9090 -v -l DEBUG
 ```
 
 Options:
+
 - `-p, --port <port>`: Server port (default: 9090)
 - `-v, --verbose`: Enable verbose logging
 - `-l, --level <level>`: Log level (TRACE, DEBUG, INFO, WARN, ERROR, FATAL)
@@ -205,14 +253,15 @@ Options:
 
 ### Connection States
 
-- **Disconnected** (●): Not connected to server
-- **Connecting** (●): Attempting to establish connection
+- **Disconnected** (○): Not connected to server
+- **Connecting** (○): Attempting to establish connection
 - **Connected** (✓): Ready to send code
 - **Error** (✗): Connection failed
 
 ### Session Model
 
 Each Lila session maintains:
+
 - **Symbol table**: All defined variables, functions, types persist
 - **Compiled code**: Previous evaluations remain accessible
 - **Execution context**: State from one eval available to the next
@@ -237,6 +286,7 @@ SimpleFilter filter;  // Evaluate this
 ```
 
 Then test and refine iteratively:
+
 ```cpp
 float output = filter.process(0.5f);  // Evaluate and see result
 // Modify the filter coefficients inline
@@ -275,6 +325,7 @@ For MayaFlux-specific examples, see [Getting Started](https://github.com/MayaFlu
 ### Server fails to start
 
 1. Check that `lila_server` is installed:
+
    ```bash
    which lila_server
    ```
@@ -287,17 +338,12 @@ For MayaFlux-specific examples, see [Getting Started](https://github.com/MayaFlu
    lila_server -v -l DEBUG  # Verbose + DEBUG logging
    ```
 
-4. Verify LLVM/Clang version:
-   ```bash
-   lila_server -v  # Should show version info
-   ```
-
 ### Connection times out
 
-1. Check server status: `lila.showStatus` command
+1. Check server status: `Lila: Show Status` command
 2. Verify local network: `lila.host` should be `127.0.0.1`
 3. Try a different port in settings if 9090 is in use
-4. Restart server: `lila.restartServer` command
+4. Restart server: `Lila: Restart Server` command
 5. Check VS Code output channel: View → Output → Lila
 
 ### Code doesn't evaluate
@@ -354,18 +400,15 @@ Planned features:
 - **No symbol introspection** UI (planned)
 - Large evaluations may have noticeable compile time (optimization in progress)
 
-## Support & Contributing
+## Contributing
 
-- **Issues & Bugs**: Report on the [GitHub repository](https://github.com/MayaFlux/lilacode)
-- **Questions**: Check [MayaFlux documentation](https://github.com/MayaFlux/MayaFlux)
-- **Feature Requests**: Open an issue or start a discussion
-
-All contributions welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Issues, feature requests, and contributions welcome on [GitHub](https://github.com/MayaFlux/LilaCode).
 
 ## License
 
-GNU General Public License v3.0 (GPLv3)  
-See [LICENSE](LICENSE) file in the repository.
+GNU General Public License v3.0 (GPLv3)
+
+See [LICENSE](LICENSE) for full terms.
 
 ---
 
