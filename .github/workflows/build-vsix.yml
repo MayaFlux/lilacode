@@ -5,8 +5,8 @@ on:
     # branches:
     #   - main
     #   - develop
-    tags:
-      - "v*"
+    # tags:
+    # - "v*"
   # pull_request:
   #   branches:
   #     - main
@@ -23,7 +23,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       - name: Verify repository structure
         run: |
@@ -77,7 +77,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lilacode-vsix
-          path: '*.vsix'
+          path: "*.vsix"
           retention-days: 30
 
       - name: List generated VSIX
@@ -100,7 +100,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
         with:
-          files: '*.vsix'
+          files: "*.vsix"
           body: |
             ## LilaCode Release ${{ github.ref_name }}
 
@@ -145,7 +145,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       - name: Install dependencies
         run: npm ci
@@ -177,10 +177,10 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       - name: Install dependencies
         run: npm ci
 
       - name: Validate package.json
-        run: npx vsce ls 2>&1 || echo "Note: vsce ls had warnings but continuing..."
+        run: npx vsce ls 2>&1 || echo "Note vsce ls had warnings but continuing"
