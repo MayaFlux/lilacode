@@ -16,11 +16,6 @@
     "url": "https://github.com/MayaFlux/lilacode/issues"
   },
   "homepage": "https://github.com/MayaFlux/lilacode",
-  "icon": "resources/icon.png",
-  "galleryBanner": {
-    "color": "#1e1e1e",
-    "theme": "dark"
-  },
   "keywords": [
     "live-coding",
     "c++",
