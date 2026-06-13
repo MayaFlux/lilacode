@@ -96,14 +96,14 @@ Run `Lila: Connect to MayaFluxHost` from the command palette and enter `host:por
 ```cpp
 #include "MayaFlux/MayaFlux.hpp"
 
-auto sine = vega.Sine(200)[{0, 1}] | Audio;
+auto sine = vega.Sine(200) | Audio[{0, 1}] ;
 sine->set_frequency(300);  // Change pitch while the process is running
 ```
 
 ## Commands
 
 | Command              | Shortcut     | Description                                     |
-| :::::::::: | :::::: | :::::::::::::::::::::::- |
+| -------------------- | ------------ | ----------------------------------------------- |
 | `lila.startServer`   |              | Start the Lila REPL server                      |
 | `lila.stopServer`    |              | Stop the server and disconnect                  |
 | `lila.restartServer` |              | Restart the server                              |
@@ -141,10 +141,10 @@ If `lila_server` is not in your PATH, set the full path in `lila.serverPath`.
 lila_server -p 9090 -v -l DEBUG
 ```
 
-- `-p, :port <port>` : server port (default: 9090)
-- `-v, :verbose` : enable verbose logging
-- `-l, :level <level>` : log level: TRACE, DEBUG, INFO, WARN, ERROR, FATAL
-- `-h, :help` : show help
+- `-p, --port <port>` -- server port (default: 9090)
+- `-v, --verbose` -- enable verbose logging
+- `-l, --level <level>` -- log level: TRACE, DEBUG, INFO, WARN, ERROR, FATAL
+- `-h, --help` -- show help
 
 ## MayaFlux Documentation
 
@@ -247,7 +247,7 @@ Issues, feature requests, and contributions welcome on [GitHub](https://github.c
 
 GNU General Public License v3.0. See [LICENSE](LICENSE) for full terms.
 
-:-
+---
 
 **LilaCode**: Live C++ coding without barriers. Execute, iterate, explore.
 
