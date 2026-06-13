@@ -7,6 +7,7 @@ export class LilaSession {
     private server: LilaServer;
     private outputChannel: vscode.OutputChannel;
     private statusBarItem: vscode.StatusBarItem;
+    private evalDecoration: vscode.TextEditorDecorationType;
 
     constructor(private context: vscode.ExtensionContext) {
         const config = vscode.workspace.getConfiguration("lila");
@@ -17,6 +18,11 @@ export class LilaSession {
             100,
         );
         this.statusBarItem.text = "$(circle-slash) Lila";
+
+        this.evalDecoration = vscode.window.createTextEditorDecorationType({
+            backgroundColor: new vscode.ThemeColor("editor.findMatchHighlightBackground"),
+            isWholeLine: false,
+        });
 
         this.server = new LilaServer({
             serverPath: config.get("serverPath", "lila_server"),
@@ -160,24 +166,22 @@ export class LilaSession {
             this.outputChannel.appendLine(`>>> ${code}`);
         }
 
+        this.outputChannel.show(true);
         this.client.send(code);
     }
 
     evalLine(): void {
         const editor = vscode.window.activeTextEditor;
-        if (!editor) {
-            return;
-        }
+        if (!editor) return;
 
         const line = editor.document.lineAt(editor.selection.active.line);
-        this.sendCode(line.text);
+        const range = line.range;
+        this.flashAndSend(editor, [range], line.text);
     }
 
     evalSelection(): void {
         const editor = vscode.window.activeTextEditor;
-        if (!editor) {
-            return;
-        }
+        if (!editor) return;
 
         const selection = editor.selection;
         if (selection.isEmpty) {
@@ -185,24 +189,26 @@ export class LilaSession {
             return;
         }
 
+        const range = new vscode.Range(selection.start, selection.end);
         const text = editor.document.getText(selection);
-        this.sendCode(text);
+        this.flashAndSend(editor, [range], text);
     }
 
     evalBuffer(): void {
         const editor = vscode.window.activeTextEditor;
-        if (!editor) {
-            return;
-        }
+        if (!editor) return;
 
-        const text = editor.document.getText();
-        this.sendCode(text);
+        const doc = editor.document;
+        const range = new vscode.Range(
+            doc.positionAt(0),
+            doc.positionAt(doc.getText().length),
+        );
+        this.flashAndSend(editor, [range], doc.getText());
     }
 
     evalNode(): void {
-        // In VS Code, we can use the built-in syntax awareness
-        // or language server protocol to get semantic nodes
-        // For now, we'll use the current function or method
+        // No equivalent to Neovim's treesitter nodes. 
+        // Placeholder impl
         this.evalSmartSelection();
     }
 
@@ -212,7 +218,6 @@ export class LilaSession {
             return;
         }
 
-        // Use VS Code's built-in "Expand Selection" to get meaningful blocks
         vscode.commands
             .executeCommand("editor.action.smartSelect.expand")
             .then(() => {
@@ -225,7 +230,6 @@ export class LilaSession {
                     vscode.window.showWarningMessage("No code block found");
                 }
 
-                // Collapse selection back
                 editor.selection = new vscode.Selection(
                     selection.start,
                     selection.start,
@@ -233,12 +237,22 @@ export class LilaSession {
             });
     }
 
+    private flashAndSend(
+        editor: vscode.TextEditor,
+        ranges: vscode.Range[],
+        code: string,
+    ): void {
+        editor.setDecorations(this.evalDecoration, ranges);
+        setTimeout(() => editor.setDecorations(this.evalDecoration, []), 500);
+        this.sendCode(code);
+    }
+
     showOutput(): void {
         this.outputChannel.show();
     }
 
     hideOutput(): void {
-        // Output channels don't have a hide method in VS Code
+        // No equivalent to nvim buffer visibility control
         // Users can manually hide them
     }
 
@@ -261,6 +275,7 @@ export class LilaSession {
     dispose(): void {
         this.client.disconnect();
         this.server.stop();
+        this.evalDecoration.dispose();
         this.statusBarItem.dispose();
         this.outputChannel.dispose();
     }
@@ -269,7 +284,6 @@ export class LilaSession {
 export function activate(context: vscode.ExtensionContext): LilaSession {
     const session = new LilaSession(context);
 
-    // Register commands
     const commands = [
         vscode.commands.registerCommand("lila.startServer", () =>
             session.startServer(),
@@ -285,8 +299,8 @@ export function activate(context: vscode.ExtensionContext): LilaSession {
         ),
         vscode.commands.registerCommand("lila.connectHost", async () => {
             const input = await vscode.window.showInputBox({
-                prompt: "Host:port (e.g. 127.0.0.1:9090)",
-                placeHolder: "127.0.0.1:9090",
+                prompt: "Connect to MayaFluxHost",
+                value: "127.0.0.1:9090",
             });
             if (!input) return;
             const match = input.match(/^([^:]+):(\d+)$/);
@@ -294,7 +308,12 @@ export function activate(context: vscode.ExtensionContext): LilaSession {
                 vscode.window.showErrorMessage("Lila: invalid format, expected host:port");
                 return;
             }
-            session.connectHost(match[1], parseInt(match[2]));
+            const success = await session.connectHost(match[1], parseInt(match[2]));
+            if (success) {
+                vscode.window.showInformationMessage(`Lila: Connected to ${match[1]}:${match[2]}`);
+            } else {
+                vscode.window.showErrorMessage(`Lila: Failed to connect to ${match[1]}:${match[2]}`);
+            }
         }),
         vscode.commands.registerCommand("lila.disconnect", () =>
             session.disconnectClient(),
@@ -329,4 +348,5 @@ export function activate(context: vscode.ExtensionContext): LilaSession {
 
 export function deactivate(): void {
     // Cleanup is handled by session disposal
+    // Unlike nvim
 }

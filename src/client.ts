@@ -52,7 +52,6 @@ export class LilaClient {
                 this.setState("disconnected");
             });
 
-            // Timeout after 5 seconds
             setTimeout(() => {
                 if (this.state === "connecting") {
                     this.socket?.destroy();
@@ -116,7 +115,6 @@ export class LilaClient {
                 this.options.onResponse(response);
             }
         } catch (e) {
-            // Raw text response
             if (this.options.onResponse) {
                 this.options.onResponse({ status: "raw", data: data });
             }
