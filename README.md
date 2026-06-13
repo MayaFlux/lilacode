@@ -26,7 +26,9 @@ Live coding isn't just faster iteration. It's a **fundamentally different way to
 - **Evaluate Selection**: Run highlighted code blocks (`Ctrl+Alt+S`)
 - **Evaluate Buffer**: Execute your entire file (`Ctrl+Alt+B`)
 - **Evaluate Node**: Run semantic code blocks intelligently (experimental, `Ctrl+Alt+N`)
-- **Auto-Connect**: Automatically start and connect to the Lila server on extension load
+- **Eval Highlight**: Sent code flashes in the editor so you always know what was dispatched
+- **MayaFluxHost**: Connect directly to a host process without lila_server
+- **MayaFlux Docs**: `Ctrl+Alt+D` opens the Doxygen page for the symbol under cursor
 - **Live Output**: See compilation results, errors, and output in the integrated console
 - **Real-Time Status**: Monitor connection state at a glance
 - **Session Persistence**: State accumulates across evaluations
@@ -181,6 +183,7 @@ This allows you to **build up complex systems incrementally**.
 | `lila.stopServer`    | –            | Stop the server and disconnect                |
 | `lila.restartServer` | –            | Restart the server                            |
 | `lila.connect`       | –            | Manually connect to a running server          |
+| `lila.connectHost`   | –            | Connect directly to a MayaFluxHost at host:port |
 | `lila.disconnect`    | –            | Disconnect from the server                    |
 | `lila.evalLine`      | `Ctrl+Alt+E` | Evaluate the current line                     |
 | `lila.evalSelection` | `Ctrl+Alt+S` | Evaluate selected code                        |
@@ -189,6 +192,7 @@ This allows you to **build up complex systems incrementally**.
 | `lila.showOutput`    | –            | Show the Lila output panel                    |
 | `lila.clearOutput`   | –            | Clear the output console                      |
 | `lila.showStatus`    | –            | Display connection and server status          |
+| `lila.openDocs`      | `Ctrl+Alt+D` | Open MayaFlux docs for symbol under cursor      |
 
 Access commands via `Ctrl+Shift+P` and type "Lila".
 
@@ -239,13 +243,20 @@ Options:
 - `-l, --level <level>`: Log level (TRACE, DEBUG, INFO, WARN, ERROR, FATAL)
 - `-h, --help`: Show help message
 
+## MayaFlux Documentation
+
+On activation, LilaCode fetches the MayaFlux symbol index from the [documentation site](https://mayaflux.github.io/MayaFlux/). Place your cursor on any MayaFlux symbol and press `Ctrl+Alt+D` to open its Doxygen page directly in your browser. Works in standalone `.cpp` files without a full project setup.
+
 ## Architecture
 
 ### How It Works
 
 1. **Extension Activation**: Loads on command execution or when opening `.cpp` files
-2. **Server Launch**: Spawns `lila_server` process (if not already running)
+2. **Server Launch** (optional): Start `lila_server` manually via `Lila: Start Server`, or skip entirely if using MayaFluxHost
 3. **Client Connection**: Establishes TCP connection to server (default: `127.0.0.1:9090`)
+
+> **MayaFluxHost alternative**: Use `Lila: Connect to MayaFluxHost` to connect directly to a Lila instance embedded in your running C++ process — no server binary needed.
+
 4. **Code Submission**: Sends C++ code to server over TCP
 5. **JIT Compilation**: Server uses Clang's incremental compiler to compile code
 6. **Execution**: Compiled code executes in-process with access to all linked libraries
