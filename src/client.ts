@@ -63,6 +63,12 @@ export class LilaClient {
         });
     }
 
+    async connectTo(host: string, port: number): Promise<boolean> {
+        this.options.host = host;
+        this.options.port = port;
+        return this.connect();
+    }
+
     disconnect(): void {
         if (this.socket) {
             this.socket.destroy();

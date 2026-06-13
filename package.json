@@ -68,6 +68,10 @@
         "category": "Lila"
       },
       {
+          "command": "lila.connectHost",
+          "title": "Lila: Connect to MayaFluxHost"
+      },
+      {
         "command": "lila.disconnect",
         "title": "Lila: Disconnect",
         "category": "Lila"

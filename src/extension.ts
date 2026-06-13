@@ -113,6 +113,18 @@ export class LilaSession {
         return success;
     }
 
+    async connectHost(host?: string, port?: number): Promise<boolean> {
+        if (this.client.isConnected()) {
+            this.client.disconnect();
+        }
+        const success = await this.client.connectTo(
+            host ?? vscode.workspace.getConfiguration("lila").get("host", "127.0.0.1"),
+            port ?? vscode.workspace.getConfiguration("lila").get("port", 9090),
+        );
+        this.updateStatusBar();
+        return success;
+    }
+
     disconnectClient(): void {
         this.client.disconnect();
         this.updateStatusBar();
@@ -267,6 +279,19 @@ export function activate(context: vscode.ExtensionContext): LilaSession {
         vscode.commands.registerCommand("lila.connect", () =>
             session.connectClient(),
         ),
+        vscode.commands.registerCommand("lila.connectHost", async () => {
+            const input = await vscode.window.showInputBox({
+                prompt: "Host:port (e.g. 127.0.0.1:9090)",
+                placeHolder: "127.0.0.1:9090",
+            });
+            if (!input) return;
+            const match = input.match(/^([^:]+):(\d+)$/);
+            if (!match) {
+                vscode.window.showErrorMessage("Lila: invalid format, expected host:port");
+                return;
+            }
+            session.connectHost(match[1], parseInt(match[2]));
+        }),
         vscode.commands.registerCommand("lila.disconnect", () =>
             session.disconnectClient(),
         ),
