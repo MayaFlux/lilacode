@@ -2,7 +2,7 @@
   "name": "lilacode",
   "displayName": "LilaCode",
   "description": "Live C++ REPL for VS Code - Execute any C++ code with sub-ms latency powered by LLVM/Clang JIT",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "MayaFlux",
   "license": "MIT",
   "author": {
@@ -152,11 +152,6 @@
           "default": 9090,
           "description": "Lila server port number"
         },
-        "lila.autoStartServer": {
-          "type": "boolean",
-          "default": true,
-          "description": "Automatically start the Lila server when the extension loads"
-        },
         "lila.autoConnect": {
           "type": "boolean",
           "default": true,
@@ -182,5 +177,8 @@
     "@types/vscode": "^1.105.0",
     "typescript": "^5.0.0",
     "vsce": "^2.15.0"
+  },
+  "dependencies": {
+      "node-pty": "^1.0.0"
   }
 }

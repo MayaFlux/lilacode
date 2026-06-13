@@ -20,9 +20,18 @@ export class LilaSession {
 
         this.server = new LilaServer({
             serverPath: config.get("serverPath", "lila_server"),
-            onOutput: (data: string) => {
-                this.outputChannel.append(`[Server] ${data}\n`);
+            serverArgs: ["-l", "INFO"],
+            onReady: () => {
+                if (config.get("autoConnect", true)) {
+                    this.connectClient();
+                }
+                this.updateStatusBar();
             },
+            onExit: (code) => {
+                if (code !== 0) this.client.disconnect();
+                this.updateStatusBar();
+            },
+            onStateChange: () => this.updateStatusBar(),
         });
 
         this.client = new LilaClient({
@@ -38,11 +47,6 @@ export class LilaSession {
 
         this.updateStatusBar();
         this.statusBarItem.show();
-
-        // Auto-start if configured
-        if (config.get("autoStartServer", true)) {
-            setTimeout(() => this.startServer(), 1000);
-        }
     }
 
     private handleResponse(response: any) {
