@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { LilaClient } from "./client";
 import { LilaServer } from "./server";
+import { registerDocsProvider } from "./docs";
 
 export class LilaSession {
     private client: LilaClient;
@@ -283,6 +284,7 @@ export class LilaSession {
 
 export function activate(context: vscode.ExtensionContext): LilaSession {
     const session = new LilaSession(context);
+    registerDocsProvider(context);
 
     const commands = [
         vscode.commands.registerCommand("lila.startServer", () =>

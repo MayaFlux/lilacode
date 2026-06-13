@@ -115,6 +115,11 @@
         "command": "lila.showStatus",
         "title": "Lila: Show Status",
         "category": "Lila"
+      },
+      {
+          "command": "lila.openDocs",
+          "title": "Lila: Open Docs for Symbol",
+          "category": "Lila"
       }
     ],
     "keybindings": [
@@ -137,6 +142,11 @@
         "command": "lila.evalNode",
         "key": "ctrl+alt+n",
         "when": "editorTextFocus && editorLangId == cpp"
+      },
+      {
+          "command": "lila.openDocs",
+          "key": "ctrl+alt+d",
+          "when": "editorTextFocus && editorLangId == cpp"
       }
     ],
     "configuration": {
