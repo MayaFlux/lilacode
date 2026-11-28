@@ -17,3 +17,6 @@ tests/**
 !out/**
 node_modules/**
 .github/**
+native/windows-unix/**
+scripts/**
+binding.gyp

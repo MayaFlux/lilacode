@@ -3,6 +3,7 @@
   "displayName": "LilaCode",
   "description": "Live C++ REPL for VS Code - Execute any C++ code with sub-ms latency powered by LLVM/Clang JIT",
   "version": "0.2.0",
+  "gypfile": false,
   "publisher": "MayaFlux",
   "license": "GPL-3.0-only",
   "author": {
@@ -211,11 +212,13 @@
     "watch": "tsc -watch -p .",
     "package": "vsce package",
     "publish": "vsce publish",
-    "test": "npm run compile && node --test"
+    "test": "npm run compile && node --test",
+    "build:windows-native": "node scripts/build-windows-native.js"
   },
   "devDependencies": {
     "@types/node": "^18.19.130",
     "@types/vscode": "^1.105.0",
+    "node-gyp": "^12.4.0",
     "typescript": "^5.0.0",
     "vsce": "^2.15.0"
   },
@@ -232,6 +235,7 @@
   },
   "files": [
     "out/**",
+    "native/bin/**",
     "README.md",
     "LICENSE"
   ]

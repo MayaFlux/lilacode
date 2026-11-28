@@ -17,13 +17,13 @@ Set `lila.address` in VS Code settings. Its default is `auto`:
 | Address | Linux/macOS | Windows |
 | --- | --- | --- |
 | `auto` | MayaFluxHost's default Unix domain socket | MayaFluxHost's default named pipe |
-| `unix:auto` | Default Unix domain socket | AF_UNIX compatibility path; native adapter pending |
-| `unix:/absolute/path` | Explicit Unix domain socket | AF_UNIX compatibility path; native adapter pending |
+| `unix:auto` | Default Unix domain socket | Explicit AF_UNIX compatibility path |
+| `unix:/absolute/path` | Explicit Unix domain socket | Explicit AF_UNIX compatibility path |
 | `pipe:mayaflux-lila` | Unsupported | Named pipe `\.\pipe\mayaflux-lila` |
 | `tcp:127.0.0.1:9090` | Explicit TCP | Explicit TCP |
 | `tcp:[::1]:9090` | Explicit IPv6 TCP | Explicit IPv6 TCP |
 
-`auto` never retries TCP on failure. A named pipe is the intended Windows default. **The current MayaFlux source still defaults to AF_UNIX on Windows and does not yet expose a named-pipe listener.** LilaCode cannot make `auto` connect there until the Host gains that listener. Windows AF_UNIX is a separate explicit compatibility mode; its native adapter and Windows integration are still in development. No PowerShell script is used by the extension.
+`auto` never retries TCP on failure. A named pipe is the intended Windows default. **The current MayaFlux source still defaults to AF_UNIX on Windows and does not yet expose a named-pipe listener.** LilaCode cannot make `auto` connect there until the Host gains that listener. On Windows, select `unix:auto` or an absolute `unix:` path to use the native WinSock adapter with the current Host. No PowerShell script is used by the extension.
 
 Run **Lila: Connect** or **Lila: Connect to MayaFluxHost** and enter one of the address forms above to switch endpoints for this VS Code session. **Lila: Disconnect** closes it. `lila.autoConnect` defaults to `true`, so an evaluation command attempts the selected endpoint if disconnected. Set it to `false` to require a confirmation prompt.
 
@@ -75,7 +75,7 @@ npm test
 npm run package
 ```
 
-`npm test` compiles TypeScript and runs address, protocol, process, settings, and command tests. The CI validation matrix runs on Linux, macOS, and Windows; real MayaFluxHost integration and the Windows named-pipe release gate still need upstream support and platform runs.
+On Windows, run `npm run build:windows-native` before tests or packaging. It builds Node-API binaries for x64 and arm64; pass `-- x64` or `-- arm64` to build only one. The CI validation matrix is configured to build and test the native adapter on Windows x64 and arm64, then include both binaries in the release VSIX. `npm test` compiles TypeScript and runs address, protocol, process, settings, and command tests. Real MayaFluxHost integration and the Windows named-pipe default still need upstream support and platform runs.
 
 ## License
 
