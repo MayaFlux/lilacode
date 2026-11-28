@@ -93,14 +93,9 @@ class MayaFluxHoverProvider implements vscode.HoverProvider {
 export async function registerDocsProvider(
     context: vscode.ExtensionContext,
 ): Promise<void> {
-    const xml = await fetchTagFile();
-    if (!xml) return;
-
-    const symbols = parseTagFile(xml);
-    const provider = new MayaFluxHoverProvider(symbols);
+    const symbols: SymbolMap = new Map();
 
     context.subscriptions.push(
-        vscode.languages.registerHoverProvider({ language: "cpp" }, provider),
         vscode.commands.registerCommand("lila.openDocs", () => {
             const editor = vscode.window.activeTextEditor;
             if (!editor) return;
@@ -116,5 +111,20 @@ export async function registerDocsProvider(
                 vscode.window.showWarningMessage(`Lila: no docs found for '${word}'`);
             }
         }),
+    );
+
+    const xml = await fetchTagFile();
+
+    if (!xml) {
+        return;
+    }
+
+    for (const [name, url] of parseTagFile(xml)) {
+        symbols.set(name, url);
+    }
+
+    const provider = new MayaFluxHoverProvider(symbols);
+    context.subscriptions.push(
+        vscode.languages.registerHoverProvider({ language: "cpp" }, provider),
     );
 }

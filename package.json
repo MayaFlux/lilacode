@@ -4,7 +4,7 @@
   "description": "Live C++ REPL for VS Code - Execute any C++ code with sub-ms latency powered by LLVM/Clang JIT",
   "version": "0.2.0",
   "publisher": "MayaFlux",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "author": {
     "name": "MayaFlux Contributors"
   },
@@ -39,10 +39,22 @@
     "Education"
   ],
   "activationEvents": [
+    "onLanguage:cpp",
     "onCommand:lila.startServer",
+    "onCommand:lila.stopServer",
+    "onCommand:lila.restartServer",
+    "onCommand:lila.connect",
+    "onCommand:lila.connectHost",
+    "onCommand:lila.disconnect",
     "onCommand:lila.evalLine",
     "onCommand:lila.evalSelection",
-    "onCommand:lila.evalBuffer"
+    "onCommand:lila.evalBuffer",
+    "onCommand:lila.evalNode",
+    "onCommand:lila.showOutput",
+    "onCommand:lila.hideOutput",
+    "onCommand:lila.clearOutput",
+    "onCommand:lila.showStatus",
+    "onCommand:lila.openDocs"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -68,8 +80,8 @@
         "category": "Lila"
       },
       {
-          "command": "lila.connectHost",
-          "title": "Lila: Connect to MayaFluxHost"
+        "command": "lila.connectHost",
+        "title": "Lila: Connect to MayaFluxHost"
       },
       {
         "command": "lila.disconnect",
@@ -117,9 +129,9 @@
         "category": "Lila"
       },
       {
-          "command": "lila.openDocs",
-          "title": "Lila: Open Docs for Symbol",
-          "category": "Lila"
+        "command": "lila.openDocs",
+        "title": "Lila: Open Docs for Symbol",
+        "category": "Lila"
       }
     ],
     "keybindings": [
@@ -144,9 +156,9 @@
         "when": "editorTextFocus && editorLangId == cpp"
       },
       {
-          "command": "lila.openDocs",
-          "key": "ctrl+alt+d",
-          "when": "editorTextFocus && editorLangId == cpp"
+        "command": "lila.openDocs",
+        "key": "ctrl+alt+d",
+        "when": "editorTextFocus && editorLangId == cpp"
       }
     ],
     "configuration": {
@@ -155,22 +167,40 @@
         "lila.host": {
           "type": "string",
           "default": "127.0.0.1",
-          "description": "Lila server host address"
+          "description": "Legacy explicit TCP host; use lila.address instead"
         },
         "lila.port": {
           "type": "number",
           "default": 9090,
-          "description": "Lila server port number"
+          "description": "Legacy explicit TCP port; use lila.address instead"
         },
         "lila.autoConnect": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically connect to the server after it starts"
+          "description": "Connect to the selected endpoint automatically on evaluation"
         },
         "lila.serverPath": {
           "type": "string",
           "default": "lila_server",
           "description": "Path to the Lila server executable (use full path if not in PATH)"
+        },
+        "lila.address": {
+          "type": "string",
+          "default": "auto",
+          "description": "Lila endpoint: auto, unix:<absolute path>, pipe:<name> on Windows, or explicit tcp:<host>:<port>"
+        },
+        "lila.server.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow this extension to start and stop the standalone TCP-only lila_server"
+        },
+        "lila.server.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra lila_server arguments; the selected TCP address supplies -p"
         }
       }
     }
@@ -180,7 +210,8 @@
     "compile": "tsc -p .",
     "watch": "tsc -watch -p .",
     "package": "vsce package",
-    "publish": "vsce publish"
+    "publish": "vsce publish",
+    "test": "npm run compile && node --test"
   },
   "devDependencies": {
     "@types/node": "^18.19.130",
@@ -188,7 +219,20 @@
     "typescript": "^5.0.0",
     "vsce": "^2.15.0"
   },
-  "dependencies": {
-      "node-pty": "^1.0.0"
-  }
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "files": [
+    "out/**",
+    "README.md",
+    "LICENSE"
+  ]
 }
