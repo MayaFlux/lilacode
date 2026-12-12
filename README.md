@@ -5,6 +5,7 @@ LilaCode evaluates C++ from VS Code against a running [MayaFlux](https://github.
 ## Requirements
 
 - VS Code 1.105 or newer, with a Node.js workspace extension host
+- MayaFlux 0.6 or newer
 - A running MayaFluxHost session, or an explicitly selected standalone `lila_server`
 - A trusted workspace: evaluated C++ executes inside the target process
 
