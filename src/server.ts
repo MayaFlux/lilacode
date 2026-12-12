@@ -1,137 +1,149 @@
-import * as pty from "node-pty";
-import * as vscode from "vscode";
+import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
 
 export enum ServerState {
-    Stopped = "stopped",
-    Starting = "starting",
-    Running = "running",
-    Stopping = "stopping",
+    Stopped = 'stopped',
+    Starting = 'starting',
+    Running = 'running',
+    Stopping = 'stopping',
 }
 
-interface LilaServerOptions {
+/** Inputs and lifecycle callbacks for the optional TCP-only binary. */
+export interface LilaServerOptions {
     serverPath: string;
     serverArgs?: string[];
-    onReady?: () => void;
-    onExit?: (code: number) => void;
-    onStateChange?: (state: ServerState) => void;
+    cwd?: string;
+    readyTimeoutMs?: number;
+    onOutput?(text: string): void;
+    onReady?(): void;
+    onExit?(code: number | null): void;
+    onStateChange?(state: ServerState): void;
 }
 
-const STOP_TIMEOUT = 3000;
-const RESTART_DELAY = 500;
+const READY_MARKER = 'LILA_SERVER_READY';
+const READY_TIMEOUT_MS = 120000;
+const STOP_TIMEOUT_MS = 3000;
 
+/** Owns only the standalone lila_server process that this extension started. */
 export class LilaServer {
-    private proc: pty.IPty | null = null;
-    private state: ServerState = ServerState.Stopped;
-    private ptyEmitter: vscode.EventEmitter<string> | null = null;
-    private terminal: vscode.Terminal | null = null;
-    private termVisible: boolean = false;
+    private proc: ChildProcessWithoutNullStreams | null = null;
+    private state = ServerState.Stopped;
+    private generation = 0;
+    private readyBuffer = '';
+    private readyTimer: NodeJS.Timeout | null = null;
+    private finishStart: ((success: boolean) => void) | null = null;
 
-    constructor(private options: LilaServerOptions) { }
+    constructor(private readonly options: LilaServerOptions) {}
 
-    async start(callback?: (success: boolean, err?: string) => void): Promise<boolean> {
+    /** Spawn the server and wait until it reports that TCP is listening. */
+    start(): Promise<boolean> {
         if (this.proc) {
-            vscode.window.showWarningMessage("Lila: Server is already running");
-            callback?.(false, "Server already running");
-            return false;
+            return Promise.resolve(false);
         }
 
+        const generation = ++this.generation;
+        this.readyBuffer = '';
         this.setState(ServerState.Starting);
-        this._ensureTerminal();
 
-        try {
-            this.proc = pty.spawn(
-                this.options.serverPath,
-                this.options.serverArgs ?? [],
-                {
-                    name: "xterm-256color",
-                    cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
-                    env: process.env as { [key: string]: string },
-                },
-            );
-        } catch (err) {
-            this.setState(ServerState.Stopped);
-            const msg = `Failed to spawn lila_server: ${err}`;
-            vscode.window.showErrorMessage(`Lila: ${msg}`);
-            callback?.(false, msg);
-            return false;
-        }
+        return new Promise<boolean>((resolve) => {
+            this.finishStart = resolve;
 
-        this.proc.onData((data: string) => {
-            this.ptyEmitter?.fire(data.replace(/\n/g, "\r\n"));
-        });
+            let proc: ChildProcessWithoutNullStreams;
 
-        this.proc.onExit(({ exitCode }) => {
-            this.proc = null;
-            if (this.state !== ServerState.Stopping) {
+            try {
+                proc = spawn(
+                    this.options.serverPath,
+                    this.options.serverArgs ?? [],
+                    {
+                        cwd: this.options.cwd,
+                        env: process.env,
+                        stdio: 'pipe',
+                        windowsHide: true,
+                    },
+                );
+            } catch {
+                this.completeStart(false);
                 this.setState(ServerState.Stopped);
+                return;
             }
-            this.options.onExit?.(exitCode);
-        });
 
-        this.setState(ServerState.Running);
-        this.options.onReady?.();
-        callback?.(true);
-        return true;
+            this.proc = proc;
+
+            proc.stdout.on('data', (chunk: Buffer) => {
+                if (generation === this.generation) {
+                    this.acceptOutput(chunk.toString());
+                }
+            });
+
+            proc.stderr.on('data', (chunk: Buffer) => {
+                if (generation === this.generation) {
+                    this.options.onOutput?.(chunk.toString());
+                }
+            });
+
+            proc.once('error', (error) => {
+                if (generation === this.generation) {
+                    this.options.onOutput?.(String(error) + '\n');
+                    this.proc = null;
+                    this.clearReadyTimer();
+                    this.completeStart(false);
+                    this.setState(ServerState.Stopped);
+                }
+            });
+
+            proc.once('exit', (code) => {
+                if (generation !== this.generation) {
+                    return;
+                }
+
+                this.proc = null;
+                this.clearReadyTimer();
+                this.completeStart(false);
+                this.setState(ServerState.Stopped);
+                this.options.onExit?.(code);
+            });
+
+            this.readyTimer = setTimeout(() => {
+                if (generation === this.generation && this.state === ServerState.Starting) {
+                    this.options.onOutput?.('Lila server readiness timed out\n');
+                    void this.stop();
+                }
+            }, this.options.readyTimeoutMs ?? READY_TIMEOUT_MS);
+        });
     }
 
-    async stop(callback?: () => void): Promise<void> {
-        if (!this.proc) {
-            callback?.();
+    /** Stop the owned process, escalating after the grace period. */
+    async stop(): Promise<void> {
+        const proc = this.proc;
+
+        if (!proc) {
+            this.clearReadyTimer();
+            this.completeStart(false);
+            this.setState(ServerState.Stopped);
             return;
         }
 
         this.setState(ServerState.Stopping);
+        this.clearReadyTimer();
+        this.completeStart(false);
 
-        return new Promise((resolve) => {
-            const proc = this.proc!;
+        await new Promise<void>((resolve) => {
+            const timeout = setTimeout(() => {
+                proc.kill('SIGKILL');
+            }, STOP_TIMEOUT_MS);
 
-            const finish = () => {
-                this.proc = null;
-                this.setState(ServerState.Stopped);
-                callback?.();
+            proc.once('exit', () => {
+                clearTimeout(timeout);
                 resolve();
-            };
-
-            const timer = setTimeout(() => {
-                proc.kill("SIGKILL");
-                finish();
-            }, STOP_TIMEOUT);
-
-            proc.onExit(() => {
-                clearTimeout(timer);
-                finish();
             });
 
-            proc.kill("SIGTERM");
+            proc.kill('SIGTERM');
         });
     }
 
-    async restart(callback?: (success: boolean, err?: string) => void): Promise<boolean> {
-        if (!this.proc) {
-            return this.start(callback);
-        }
+    /** Restart only the process owned by this instance. */
+    async restart(): Promise<boolean> {
         await this.stop();
-        await delay(RESTART_DELAY);
-        return this.start(callback);
-    }
-
-    showTerminal(): void {
-        this._ensureTerminal();
-        this.terminal?.show();
-        this.termVisible = true;
-    }
-
-    hideTerminal(): void {
-        this.terminal?.hide();
-        this.termVisible = false;
-    }
-
-    toggleTerminal(): void {
-        if (this.termVisible) {
-            this.hideTerminal();
-        } else {
-            this.showTerminal();
-        }
+        return this.start();
     }
 
     getState(): ServerState {
@@ -143,36 +155,58 @@ export class LilaServer {
     }
 
     dispose(): void {
-        this.stop();
-        this.terminal?.dispose();
-        this.terminal = null;
-        this.ptyEmitter?.dispose();
-        this.ptyEmitter = null;
+        void this.stop();
     }
 
-    private _ensureTerminal(): void {
-        if (this.terminal) return;
+    private acceptOutput(text: string): void {
+        this.options.onOutput?.(text);
 
-        this.ptyEmitter = new vscode.EventEmitter<string>();
+        if (this.state !== ServerState.Starting) {
+            return;
+        }
 
-        const pty: vscode.Pseudoterminal = {
-            onDidWrite: this.ptyEmitter.event,
-            open: () => { },
-            close: () => { this.termVisible = false; },
-        };
+        this.readyBuffer += text;
+        let newline = this.readyBuffer.indexOf('\n');
 
-        this.terminal = vscode.window.createTerminal({ name: "Lila Server", pty });
-        this.terminal.show();
-        this.termVisible = true;
+        while (newline >= 0) {
+            const line = this.readyBuffer.slice(0, newline).replace(/\r$/, '');
+            this.readyBuffer = this.readyBuffer.slice(newline + 1);
+
+            if (line === READY_MARKER) {
+                this.clearReadyTimer();
+                this.setState(ServerState.Running);
+                this.completeStart(true);
+                this.options.onReady?.();
+                return;
+            }
+
+            newline = this.readyBuffer.indexOf('\n');
+        }
+
+        if (this.readyBuffer.length > 4096) {
+            this.readyBuffer = this.readyBuffer.slice(-4096);
+        }
+    }
+
+    private clearReadyTimer(): void {
+        if (this.readyTimer) {
+            clearTimeout(this.readyTimer);
+            this.readyTimer = null;
+        }
+    }
+
+    private completeStart(success: boolean): void {
+        const finish = this.finishStart;
+        this.finishStart = null;
+        finish?.(success);
     }
 
     private setState(state: ServerState): void {
-        if (this.state === state) return;
+        if (this.state === state) {
+            return;
+        }
+
         this.state = state;
         this.options.onStateChange?.(state);
     }
-}
-
-function delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
 }

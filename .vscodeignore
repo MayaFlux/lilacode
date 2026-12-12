@@ -11,3 +11,12 @@ npm-debug.log
 settings.json
 Thumbs.db
 src/**
+
+planning/**
+tests/**
+!out/**
+node_modules/**
+.github/**
+native/windows-unix/**
+scripts/**
+binding.gyp

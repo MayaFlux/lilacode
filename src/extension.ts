@@ -1,251 +1,399 @@
-import * as vscode from "vscode";
-import { LilaClient } from "./client";
-import { LilaServer } from "./server";
-import { registerDocsProvider } from "./docs";
+import * as vscode from 'vscode';
+import { describeAddress, resolveAddress, ResolvedAddress } from './address';
+import { LilaClient, LilaReply } from './client';
+import { registerDocsProvider } from './docs';
+import { LilaServer, ServerState } from './server';
+import { readAddressSelection } from './settings';
 
-export class LilaSession {
-    private client: LilaClient;
-    private server: LilaServer;
-    private outputChannel: vscode.OutputChannel;
-    private statusBarItem: vscode.StatusBarItem;
-    private evalDecoration: vscode.TextEditorDecorationType;
+/** Coordinate editor commands, one client, and an optional owned server. */
+export class LilaSession implements vscode.Disposable {
+    private client: LilaClient | null = null;
+    private server: LilaServer | null = null;
+    private selectedAddress: string;
+    private managedAddress: string | null = null;
+    private readonly outputChannel: vscode.OutputChannel;
+    private readonly statusBarItem: vscode.StatusBarItem;
+    private readonly evalDecoration: vscode.TextEditorDecorationType;
+    private serverTerminal: vscode.Terminal | null = null;
+    private serverEmitter: vscode.EventEmitter<string> | null = null;
+    private readonly decorationTimers = new Set<NodeJS.Timeout>();
 
-    constructor(private context: vscode.ExtensionContext) {
-        const config = vscode.workspace.getConfiguration("lila");
+    constructor(private readonly context: vscode.ExtensionContext) {
+        const config = vscode.workspace.getConfiguration('lila');
+        const selected = readAddressSelection(config);
+        this.selectedAddress = selected.selection;
 
-        this.outputChannel = vscode.window.createOutputChannel("Lila");
+        this.outputChannel = vscode.window.createOutputChannel('Lila');
         this.statusBarItem = vscode.window.createStatusBarItem(
             vscode.StatusBarAlignment.Right,
             100,
         );
-        this.statusBarItem.text = "$(circle-slash) Lila";
+        this.statusBarItem.command = 'lila.showStatus';
 
         this.evalDecoration = vscode.window.createTextEditorDecorationType({
-            backgroundColor: new vscode.ThemeColor("editor.findMatchHighlightBackground"),
+            backgroundColor: new vscode.ThemeColor('editor.findMatchHighlightBackground'),
             isWholeLine: false,
         });
 
-        this.server = new LilaServer({
-            serverPath: config.get("serverPath", "lila_server"),
-            serverArgs: ["-l", "INFO"],
-            onReady: () => {
-                if (config.get("autoConnect", true)) {
-                    this.connectClient();
-                }
-                this.updateStatusBar();
-            },
-            onExit: (code) => {
-                if (code !== 0) this.client.disconnect();
-                this.updateStatusBar();
-            },
-            onStateChange: () => this.updateStatusBar(),
-        });
+        if (selected.migrated) {
+            this.outputChannel.appendLine(
+                'Lila: legacy host/port setting selects TCP. Set lila.address to migrate.',
+            );
+        }
 
-        this.client = new LilaClient({
-            host: config.get("host", "127.0.0.1"),
-            port: config.get("port", 9090),
-            onResponse: (response: any) => {
-                this.handleResponse(response);
-            },
-            onStateChange: (state: string) => {
+        this.context.subscriptions.push(
+            vscode.workspace.onDidChangeConfiguration((event) => {
+                if (!event.affectsConfiguration('lila.address')
+                    && !event.affectsConfiguration('lila.host')
+                    && !event.affectsConfiguration('lila.port')) {
+                    return;
+                }
+
+                const next = readAddressSelection(vscode.workspace.getConfiguration('lila'));
+                this.selectedAddress = next.selection;
+                this.client?.disconnect();
+                this.client = null;
                 this.updateStatusBar();
-            },
-        });
+            }),
+        );
 
         this.updateStatusBar();
         this.statusBarItem.show();
     }
 
-    private handleResponse(response: any) {
-        if (response.status === "success") {
-            this.outputChannel.appendLine(`✓ ${response.message || "Success"}`);
-        } else if (response.status === "error") {
-            this.outputChannel.appendLine(
-                `✗ ERROR: ${response.message || "Unknown error"}`,
-            );
-            vscode.window.showErrorMessage(`Lila: ${response.message}`);
-        } else if (response.result) {
-            this.outputChannel.appendLine(
-                `Result: ${JSON.stringify(response.result, null, 2)}`,
-            );
-        } else {
-            this.outputChannel.appendLine(
-                `Response: ${JSON.stringify(response, null, 2)}`,
-            );
-        }
+    private get config(): vscode.WorkspaceConfiguration {
+        return vscode.workspace.getConfiguration('lila');
     }
 
-    private updateStatusBar() {
-        const clientState = this.client.getState();
-        const serverState = this.server.getState();
-
-        let icon = "$(circle-slash)";
-        let tooltip = "Lila: Disconnected";
-
-        if (clientState === "connected") {
-            icon = "$(check)";
-            tooltip = "Lila: Connected";
-        } else if (serverState === "running") {
-            icon = "$(circle-large)";
-            tooltip = "Lila: Server Running";
+    /** Display a reply from one evaluation, excluding control replies. */
+    private handleResponse(reply: LilaReply): void {
+        if (reply.status === 'error') {
+            this.outputChannel.appendLine('✗ ERROR: ' + reply.message);
+            void vscode.window.showErrorMessage('Lila: ' + reply.message);
+            return;
         }
 
-        this.statusBarItem.text = `${icon} Lila`;
-        this.statusBarItem.tooltip = tooltip;
+        if (reply.status === 'raw') {
+            this.outputChannel.appendLine('Result: ' + reply.data);
+            return;
+        }
+
+        this.outputChannel.appendLine('✓ ' + (reply.message ?? 'Success'));
     }
 
+    /** Keep the selected endpoint and live state visible without a connection. */
+    private updateStatusBar(): void {
+        const clientState = this.client?.getState() ?? 'disconnected';
+        const serverState = this.server?.getState() ?? ServerState.Stopped;
+        const icon = clientState === 'connected'
+            ? '$(check)'
+            : serverState === ServerState.Running
+                ? '$(circle-large)'
+                : '$(circle-slash)';
+
+        this.statusBarItem.text = icon + ' Lila';
+        this.statusBarItem.tooltip = 'Lila: ' + clientState
+            + '\nAddress: ' + this.selectedAddress
+            + '\nServer: ' + serverState;
+    }
+
+    /** Show the optional standalone server output through VS Code's terminal. */
+    private showServerTerminal(): void {
+        if (!this.serverTerminal) {
+            this.serverEmitter = new vscode.EventEmitter<string>();
+            const pty: vscode.Pseudoterminal = {
+                onDidWrite: this.serverEmitter.event,
+                open: () => {},
+                close: () => {
+                    this.serverTerminal = null;
+                },
+            };
+
+            this.serverTerminal = vscode.window.createTerminal({
+                name: 'Lila Server',
+                pty,
+            });
+        }
+
+        this.serverTerminal.show();
+    }
+
+    /** Start only an explicitly selected loopback TCP standalone server. */
     async startServer(): Promise<boolean> {
-        const success = await this.server.start();
-        if (
-            success &&
-            vscode.workspace.getConfiguration("lila").get("autoConnect", true)
-        ) {
-            setTimeout(() => this.connectClient(), 500);
+        if (!this.config.get('server.enabled', false)) {
+            void vscode.window.showErrorMessage(
+                'Lila: enable lila.server.enabled and select tcp:127.0.0.1:<port> first',
+            );
+            return false;
         }
+
+        let address: ResolvedAddress;
+
+        try {
+            address = resolveAddress(this.selectedAddress);
+        } catch (error) {
+            void vscode.window.showErrorMessage('Lila: ' + String(error));
+            return false;
+        }
+
+        if (address.kind !== 'tcp' || address.host !== '127.0.0.1') {
+            void vscode.window.showErrorMessage(
+                'Lila: standalone lila_server requires tcp:127.0.0.1:<port>',
+            );
+            return false;
+        }
+
+        const extraArgs = this.config.get<string[]>('server.args', []);
+
+        if (extraArgs.some((arg) => arg === '-p' || arg === '--port')) {
+            void vscode.window.showErrorMessage(
+                'Lila: remove -p from lila.server.args; the selected address supplies the port',
+            );
+            return false;
+        }
+
+        if (this.server && this.server.getState() !== ServerState.Stopped) {
+            return false;
+        }
+
+        const endpoint = describeAddress(address);
+        this.managedAddress = endpoint;
+        this.showServerTerminal();
+
+        this.server = new LilaServer({
+            serverPath: this.config.get('serverPath', 'lila_server'),
+            serverArgs: ['-p', String(address.port), '-l', 'INFO', ...extraArgs],
+            cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+            onOutput: (text) => {
+                this.serverEmitter?.fire(text.replace(/\r?\n/g, '\r\n'));
+            },
+            onReady: () => {
+                if (this.config.get('autoConnect', true)
+                    && this.selectedAddress === endpoint) {
+                    void this.connectClient();
+                }
+            },
+            onExit: () => {
+                if (this.client?.isConnected()
+                    && describeAddress(this.client.getAddress()) === endpoint) {
+                    this.client.disconnect();
+                }
+
+                this.managedAddress = null;
+                this.updateStatusBar();
+            },
+            onStateChange: () => this.updateStatusBar(),
+        });
+
+        const started = await this.server.start();
+
+        if (!started) {
+            this.managedAddress = null;
+            void vscode.window.showErrorMessage('Lila: standalone server did not become ready');
+        }
+
         this.updateStatusBar();
-        return success;
+        return started;
     }
 
+    /** Stop the owned server while preserving a separate Host connection. */
     async stopServer(): Promise<void> {
-        await this.client.disconnect();
+        if (!this.server) {
+            return;
+        }
+
+        if (this.client?.isConnected()
+            && this.managedAddress
+            && describeAddress(this.client.getAddress()) === this.managedAddress) {
+            this.client.disconnect();
+        }
+
         await this.server.stop();
+        this.managedAddress = null;
         this.updateStatusBar();
     }
 
     async restartServer(): Promise<boolean> {
-        await this.client.disconnect();
-        await this.server.stop();
+        await this.stopServer();
         return this.startServer();
     }
 
+    /** Connect to the selected address without starting a process. */
     async connectClient(): Promise<boolean> {
-        const success = await this.client.connect();
+        let address: ResolvedAddress;
+
+        try {
+            address = resolveAddress(this.selectedAddress);
+        } catch (error) {
+            void vscode.window.showErrorMessage('Lila: ' + String(error));
+            return false;
+        }
+
+        if (this.client
+            && describeAddress(this.client.getAddress()) === describeAddress(address)) {
+            if (this.client.isConnected()) {
+                return true;
+            }
+
+            if (this.client.getState() === 'connecting') {
+                return this.client.connect();
+            }
+        }
+
+        this.client?.disconnect();
+        this.client = new LilaClient({
+            address,
+            onResponse: (reply) => this.handleResponse(reply),
+            onStateChange: () => this.updateStatusBar(),
+            onError: (error) => {
+                this.outputChannel.appendLine('Lila connection error: ' + error.message);
+            },
+        });
+
+        const connected = await this.client.connect();
         this.updateStatusBar();
-        return success;
+        return connected;
     }
 
-    async connectHost(host?: string, port?: number): Promise<boolean> {
-        if (this.client.isConnected()) {
-            this.client.disconnect();
+    /** Select a new Host endpoint or an explicitly requested TCP endpoint. */
+    async connectHost(target?: string, port?: number): Promise<boolean> {
+        const selection = port !== undefined
+            ? 'tcp:' + target + ':' + port
+            : target ?? this.selectedAddress;
+
+        try {
+            resolveAddress(selection);
+        } catch (error) {
+            void vscode.window.showErrorMessage('Lila: ' + String(error));
+            return false;
         }
-        const success = await this.client.connectTo(
-            host ?? vscode.workspace.getConfiguration("lila").get("host", "127.0.0.1"),
-            port ?? vscode.workspace.getConfiguration("lila").get("port", 9090),
-        );
+
+        this.selectedAddress = selection;
+        this.client?.disconnect();
+        this.client = null;
         this.updateStatusBar();
-        return success;
+        return this.connectClient();
     }
 
     disconnectClient(): void {
-        this.client.disconnect();
+        this.client?.disconnect();
         this.updateStatusBar();
     }
 
-    async sendCode(
-        code: string,
-        options: { logInput?: boolean } = {},
-    ): Promise<void> {
-        if (!this.client.isConnected()) {
-            const shouldConnect = await vscode.window.showWarningMessage(
-                "Not connected to Lila server. Connect now?",
-                "Connect",
-                "Cancel",
-            );
+    getSelectedAddress(): string {
+        return this.selectedAddress;
+    }
 
-            if (shouldConnect === "Connect") {
-                const connected = await this.connectClient();
-                if (!connected) {
-                    vscode.window.showErrorMessage("Failed to connect to Lila server");
+    /** Connect when allowed, then send one code block. */
+    async sendCode(code: string, options: { logInput?: boolean } = {}): Promise<void> {
+        if (!this.client?.isConnected()) {
+            if (!this.config.get('autoConnect', true)) {
+                const choice = await vscode.window.showWarningMessage(
+                    'Not connected to Lila. Connect now?',
+                    'Connect',
+                    'Cancel',
+                );
+
+                if (choice !== 'Connect') {
                     return;
                 }
-            } else {
+            }
+
+            if (!await this.connectClient()) {
+                void vscode.window.showErrorMessage('Lila: failed to connect');
                 return;
             }
         }
 
         if (options.logInput !== false) {
-            this.outputChannel.appendLine(`>>> ${code}`);
+            this.outputChannel.appendLine('>>> ' + code);
         }
 
         this.outputChannel.show(true);
-        this.client.send(code);
+
+        try {
+            await this.client!.send(code);
+        } catch (error) {
+            void vscode.window.showErrorMessage('Lila: ' + String(error));
+        }
     }
 
     evalLine(): void {
         const editor = vscode.window.activeTextEditor;
-        if (!editor) return;
 
-        const line = editor.document.lineAt(editor.selection.active.line);
-        const range = line.range;
-        this.flashAndSend(editor, [range], line.text);
-    }
-
-    evalSelection(): void {
-        const editor = vscode.window.activeTextEditor;
-        if (!editor) return;
-
-        const selection = editor.selection;
-        if (selection.isEmpty) {
-            vscode.window.showWarningMessage("No text selected");
-            return;
-        }
-
-        const range = new vscode.Range(selection.start, selection.end);
-        const text = editor.document.getText(selection);
-        this.flashAndSend(editor, [range], text);
-    }
-
-    evalBuffer(): void {
-        const editor = vscode.window.activeTextEditor;
-        if (!editor) return;
-
-        const doc = editor.document;
-        const range = new vscode.Range(
-            doc.positionAt(0),
-            doc.positionAt(doc.getText().length),
-        );
-        this.flashAndSend(editor, [range], doc.getText());
-    }
-
-    evalNode(): void {
-        // No equivalent to Neovim's treesitter nodes. 
-        // Placeholder impl
-        this.evalSmartSelection();
-    }
-
-    private evalSmartSelection(): void {
-        const editor = vscode.window.activeTextEditor;
         if (!editor) {
             return;
         }
 
-        vscode.commands
-            .executeCommand("editor.action.smartSelect.expand")
-            .then(() => {
-                const selection = editor.selection;
-                const text = editor.document.getText(selection);
-
-                if (text.trim().length > 0) {
-                    this.sendCode(text);
-                } else {
-                    vscode.window.showWarningMessage("No code block found");
-                }
-
-                editor.selection = new vscode.Selection(
-                    selection.start,
-                    selection.start,
-                );
-            });
+        const line = editor.document.lineAt(editor.selection.active.line);
+        this.flashAndSend(editor, [line.range], line.text);
     }
 
-    private flashAndSend(
-        editor: vscode.TextEditor,
-        ranges: vscode.Range[],
-        code: string,
-    ): void {
+    evalSelection(): void {
+        const editor = vscode.window.activeTextEditor;
+
+        if (!editor) {
+            return;
+        }
+
+        if (editor.selection.isEmpty) {
+            void vscode.window.showWarningMessage('No text selected');
+            return;
+        }
+
+        this.flashAndSend(
+            editor,
+            [new vscode.Range(editor.selection.start, editor.selection.end)],
+            editor.document.getText(editor.selection),
+        );
+    }
+
+    evalBuffer(): void {
+        const editor = vscode.window.activeTextEditor;
+
+        if (!editor) {
+            return;
+        }
+
+        const document = editor.document;
+        const text = document.getText();
+        const range = new vscode.Range(document.positionAt(0), document.positionAt(text.length));
+        this.flashAndSend(editor, [range], text);
+    }
+
+    /** Expand one VS Code smart selection and restore the editor selection. */
+    async evalNode(): Promise<void> {
+        const editor = vscode.window.activeTextEditor;
+
+        if (!editor) {
+            return;
+        }
+
+        const original = editor.selection;
+        await vscode.commands.executeCommand('editor.action.smartSelect.expand');
+
+        const expanded = editor.selection;
+        const code = editor.document.getText(expanded);
+        editor.selection = original;
+
+        if (!code.trim()) {
+            void vscode.window.showWarningMessage('No code block found');
+            return;
+        }
+
+        this.flashAndSend(editor, [expanded], code);
+    }
+
+    private flashAndSend(editor: vscode.TextEditor, ranges: vscode.Range[], code: string): void {
         editor.setDecorations(this.evalDecoration, ranges);
-        setTimeout(() => editor.setDecorations(this.evalDecoration, []), 500);
-        this.sendCode(code);
+
+        const timer = setTimeout(() => {
+            this.decorationTimers.delete(timer);
+            editor.setDecorations(this.evalDecoration, []);
+        }, 500);
+
+        this.decorationTimers.add(timer);
+        void this.sendCode(code);
     }
 
     showOutput(): void {
@@ -253,8 +401,7 @@ export class LilaSession {
     }
 
     hideOutput(): void {
-        // No equivalent to nvim buffer visibility control
-        // Users can manually hide them
+        this.outputChannel.hide();
     }
 
     clearOutput(): void {
@@ -262,93 +409,85 @@ export class LilaSession {
     }
 
     showStatus(): void {
-        const clientState = this.client.getState();
-        const serverState = this.server.getState();
+        const clientState = this.client?.getState() ?? 'disconnected';
+        const serverState = this.server?.getState() ?? ServerState.Stopped;
+        const pending = this.client?.getPendingCount() ?? 0;
 
-        vscode.window.showInformationMessage(
-            `Lila Status:\n` +
-            `Server: ${serverState}\n` +
-            `Client: ${clientState}\n` +
-            `Connected: ${this.client.isConnected()}`,
+        void vscode.window.showInformationMessage(
+            'Lila: ' + clientState
+            + ' | Address: ' + this.selectedAddress
+            + ' | Pending: ' + pending
+            + ' | Server: ' + serverState,
         );
     }
 
     dispose(): void {
-        this.client.disconnect();
-        this.server.stop();
+        this.client?.disconnect();
+        this.server?.dispose();
+
+        for (const timer of this.decorationTimers) {
+            clearTimeout(timer);
+        }
+
+        this.decorationTimers.clear();
+        this.serverTerminal?.dispose();
+        this.serverEmitter?.dispose();
         this.evalDecoration.dispose();
         this.statusBarItem.dispose();
         this.outputChannel.dispose();
     }
 }
 
+/** Register the existing command surface and create its session owner. */
 export function activate(context: vscode.ExtensionContext): LilaSession {
     const session = new LilaSession(context);
-    registerDocsProvider(context);
+    void registerDocsProvider(context);
+
+    const promptForAddress = async (): Promise<void> => {
+        const input = await vscode.window.showInputBox({
+            prompt: 'Lila address: auto, unix:, pipe:, or tcp:',
+            value: session.getSelectedAddress(),
+            validateInput(value) {
+                try {
+                    resolveAddress(value);
+                    return null;
+                } catch (error) {
+                    return String(error);
+                }
+            },
+        });
+
+        if (input === undefined) {
+            return;
+        }
+
+        const connected = await session.connectHost(input);
+
+        if (!connected) {
+            void vscode.window.showErrorMessage('Lila: failed to connect to ' + input);
+        }
+    };
 
     const commands = [
-        vscode.commands.registerCommand("lila.startServer", () =>
-            session.startServer(),
-        ),
-        vscode.commands.registerCommand("lila.stopServer", () =>
-            session.stopServer(),
-        ),
-        vscode.commands.registerCommand("lila.restartServer", () =>
-            session.restartServer(),
-        ),
-        vscode.commands.registerCommand("lila.connect", () =>
-            session.connectClient(),
-        ),
-        vscode.commands.registerCommand("lila.connectHost", async () => {
-            const input = await vscode.window.showInputBox({
-                prompt: "Connect to MayaFluxHost",
-                value: "127.0.0.1:9090",
-            });
-            if (!input) return;
-            const match = input.match(/^([^:]+):(\d+)$/);
-            if (!match) {
-                vscode.window.showErrorMessage("Lila: invalid format, expected host:port");
-                return;
-            }
-            const success = await session.connectHost(match[1], parseInt(match[2]));
-            if (success) {
-                vscode.window.showInformationMessage(`Lila: Connected to ${match[1]}:${match[2]}`);
-            } else {
-                vscode.window.showErrorMessage(`Lila: Failed to connect to ${match[1]}:${match[2]}`);
-            }
-        }),
-        vscode.commands.registerCommand("lila.disconnect", () =>
-            session.disconnectClient(),
-        ),
-        vscode.commands.registerCommand("lila.evalLine", () => session.evalLine()),
-        vscode.commands.registerCommand("lila.evalSelection", () =>
-            session.evalSelection(),
-        ),
-        vscode.commands.registerCommand("lila.evalBuffer", () =>
-            session.evalBuffer(),
-        ),
-        vscode.commands.registerCommand("lila.evalNode", () => session.evalNode()),
-        vscode.commands.registerCommand("lila.showOutput", () =>
-            session.showOutput(),
-        ),
-        vscode.commands.registerCommand("lila.hideOutput", () =>
-            session.hideOutput(),
-        ),
-        vscode.commands.registerCommand("lila.clearOutput", () =>
-            session.clearOutput(),
-        ),
-        vscode.commands.registerCommand("lila.showStatus", () =>
-            session.showStatus(),
-        ),
+        vscode.commands.registerCommand('lila.startServer', () => session.startServer()),
+        vscode.commands.registerCommand('lila.stopServer', () => session.stopServer()),
+        vscode.commands.registerCommand('lila.restartServer', () => session.restartServer()),
+        vscode.commands.registerCommand('lila.connect', promptForAddress),
+        vscode.commands.registerCommand('lila.connectHost', promptForAddress),
+        vscode.commands.registerCommand('lila.disconnect', () => session.disconnectClient()),
+        vscode.commands.registerCommand('lila.evalLine', () => session.evalLine()),
+        vscode.commands.registerCommand('lila.evalSelection', () => session.evalSelection()),
+        vscode.commands.registerCommand('lila.evalBuffer', () => session.evalBuffer()),
+        vscode.commands.registerCommand('lila.evalNode', () => session.evalNode()),
+        vscode.commands.registerCommand('lila.showOutput', () => session.showOutput()),
+        vscode.commands.registerCommand('lila.hideOutput', () => session.hideOutput()),
+        vscode.commands.registerCommand('lila.clearOutput', () => session.clearOutput()),
+        vscode.commands.registerCommand('lila.showStatus', () => session.showStatus()),
     ];
 
-    commands.forEach((cmd) => context.subscriptions.push(cmd));
-    context.subscriptions.push(session);
-
+    context.subscriptions.push(...commands, session);
     return session;
 }
 
-export function deactivate(): void {
-    // Cleanup is handled by session disposal
-    // Unlike nvim
-}
+/** VS Code disposes the session through its extension subscriptions. */
+export function deactivate(): void {}
