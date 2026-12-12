@@ -18,7 +18,6 @@ export interface AddressContext {
 
 const SOCKET_NAME = 'mayaflux-lila.sock';
 const PIPE_PREFIX = '\\\\.\\pipe\\';
-const DEFAULT_PIPE = PIPE_PREFIX + 'mayaflux-lila';
 
 /** Read the host process environment without caching it across connections. */
 function systemContext(): AddressContext {
@@ -118,15 +117,7 @@ export function resolveAddress(
     selection: string,
     context: AddressContext = systemContext(),
 ): ResolvedAddress {
-    if (selection === 'auto') {
-        if (context.platform === 'win32') {
-            return { kind: 'pipe', path: DEFAULT_PIPE };
-        }
-
-        return { kind: 'unix', path: runtimeSocketPath(context) };
-    }
-
-    if (selection === 'unix:auto') {
+    if (selection === 'auto' || selection === 'unix:auto') {
         return { kind: 'unix', path: runtimeSocketPath(context) };
     }
 

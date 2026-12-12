@@ -31,12 +31,22 @@ test('auto uses the macOS TMPDIR', () => {
     assert.equal(address.path, '/private/tmp/user/mayaflux-lila.sock');
 });
 
-test('auto selects a Windows named pipe even when TEMP exists', () => {
-    const address = resolveAddress('auto', context('win32', {
-        TEMP: 'C:\\Temp',
-    }, ['C:\\Temp']));
+test('Windows auto uses the first existing TEMP or TMP directory for AF_UNIX', () => {
+    const env = { TEMP: 'C:\\Temp', TMP: 'C:\\Fallback' };
 
-    assert.deepEqual(address, {
+    assert.deepEqual(resolveAddress('auto', context('win32', env, [env.TEMP, env.TMP])), {
+        kind: 'unix',
+        path: 'C:\\Temp\\mayaflux-lila.sock',
+    });
+    assert.deepEqual(resolveAddress('auto', context('win32', env, [env.TMP])), {
+        kind: 'unix',
+        path: 'C:\\Fallback\\mayaflux-lila.sock',
+    });
+    assert.throws(() => resolveAddress('auto', context('win32', env)));
+});
+
+test('Windows named pipes are selectable explicitly', () => {
+    assert.deepEqual(resolveAddress('pipe:mayaflux-lila', context('win32')), {
         kind: 'pipe',
         path: '\\\\.\\pipe\\mayaflux-lila',
     });

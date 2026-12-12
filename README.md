@@ -17,14 +17,13 @@ Set `lila.address` in VS Code settings. Its default is `auto`:
 
 | Address | Linux/macOS | Windows |
 | --- | --- | --- |
-| `auto` | MayaFluxHost's default Unix domain socket | MayaFluxHost's default named pipe |
-| `unix:auto` | Default Unix domain socket | Explicit AF_UNIX compatibility path |
-| `unix:/absolute/path` | Explicit Unix domain socket | Explicit AF_UNIX compatibility path |
+| `auto` or `unix:auto` | MayaFluxHost's default Unix domain socket | MayaFluxHost's default AF_UNIX socket |
+| `unix:/absolute/path` | Explicit Unix domain socket | Explicit AF_UNIX socket path |
 | `pipe:mayaflux-lila` | Unsupported | Named pipe `\.\pipe\mayaflux-lila` |
 | `tcp:127.0.0.1:9090` | Explicit TCP | Explicit TCP |
 | `tcp:[::1]:9090` | Explicit IPv6 TCP | Explicit IPv6 TCP |
 
-`auto` never retries TCP on failure. A named pipe is the intended Windows default. **The current MayaFlux source still defaults to AF_UNIX on Windows and does not yet expose a named-pipe listener.** LilaCode cannot make `auto` connect there until the Host gains that listener. On Windows, select `unix:auto` or an absolute `unix:` path to use the native WinSock adapter with the current Host. No PowerShell script is used by the extension.
+On Windows, `auto` uses the native WinSock adapter to connect to `mayaflux-lila.sock` in the first existing runtime directory, `%TEMP%` followed by `%TMP%`. TCP requires an explicit address.
 
 Run **Lila: Connect** or **Lila: Connect to MayaFluxHost** and enter one of the address forms above to switch endpoints for this VS Code session. **Lila: Disconnect** closes it. `lila.autoConnect` defaults to `true`, so an evaluation command attempts the selected endpoint if disconnected. Set it to `false` to require a confirmation prompt.
 
