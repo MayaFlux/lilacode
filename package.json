@@ -210,17 +210,16 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p .",
     "watch": "tsc -watch -p .",
-    "package": "vsce package",
-    "publish": "vsce publish",
+    "package": "vsce package --allow-unused-files-pattern",
     "test": "npm run compile && node --test",
     "build:windows-native": "node scripts/build-windows-native.js"
   },
   "devDependencies": {
     "@types/node": "^18.19.130",
     "@types/vscode": "^1.105.0",
+    "@vscode/vsce": "^4.1.1",
     "node-gyp": "^12.4.0",
-    "typescript": "^5.0.0",
-    "vsce": "^2.15.0"
+    "typescript": "^5.0.0"
   },
   "extensionKind": [
     "workspace"
@@ -237,6 +236,8 @@
     "out/**",
     "native/bin/**",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "icon.png"
+  ],
+  "icon": "icon.png"
 }

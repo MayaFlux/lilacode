@@ -11,6 +11,14 @@ LilaCode evaluates C++ from VS Code against a running [MayaFlux](https://github.
 
 The extension runs where the workspace runs. In Remote SSH, containers, and WSL, `auto`, Unix socket paths, named pipes, TCP loopback, and a managed server all refer to the **remote extension host**, not the machine displaying VS Code. Browser-only VS Code without a remote Node extension host is unsupported.
 
+## Install
+
+Search for **LilaCode** in the Extensions view, or run:
+
+```sh
+code --install-extension MayaFlux.lilacode
+```
+
 ## Connect
 
 Set `lila.address` in VS Code settings. Its default is `auto`:

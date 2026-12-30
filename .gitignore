@@ -4,3 +4,4 @@ out/
 planning/
 build/
 native/bin/
+*.vsix
