@@ -13,10 +13,10 @@ The extension runs where the workspace runs. In Remote SSH, containers, and WSL,
 
 ## Install
 
-Search for **LilaCode** in the Extensions view, or run:
+Download `lilacode-<version>.vsix` from the [latest release](https://github.com/MayaFlux/lilacode/releases/latest). Then either choose **Install from VSIX...** in the `...` menu of the Extensions view, or run this where you saved it:
 
 ```sh
-code --install-extension MayaFlux.lilacode
+code --install-extension lilacode-0.2.0.vsix
 ```
 
 ## Connect

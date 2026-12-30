@@ -124,16 +124,9 @@ jobs:
           body: |
             ## LilaCode Release ${{ github.ref_name }}
 
-            ### Installation Methods
+            ### Install
 
-            #### VS Code Marketplace
-            Search for "LilaCode" in Extensions or install via:
-            ```
-            code --install-extension MayaFlux.lilacode
-            ```
-
-            #### From VSIX File
-            Download the VSIX below and install:
+            Download the VSIX below. In VS Code, choose **Install from VSIX...** in the `...` menu of the Extensions view, or run:
             ```
             code --install-extension lilacode-*.vsix
             ```
